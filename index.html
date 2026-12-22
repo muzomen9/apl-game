@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>A Psycho's Life: Final Take | Kovra Games</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%; height: 100%; background: #050507; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #f3f4f6;
+      display: flex; align-items: center; justify-content: center;
+    }
+
+    /* 16:9 Cinematic Frame */
+    #game-frame {
+      position: relative;
+      width: 100vw; height: 56.25vw;
+      max-height: 100vh; max-width: 177.78vh;
+      background: #07080c;
+      overflow: hidden;
+      box-shadow: 0 0 60px rgba(0,0,0,0.95);
+    }
+
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Film Grain & Scanlines */
+    #fx-grain {
+      position: absolute; inset: 0; pointer-events: none; z-index: 5;
+      background-image: radial-gradient(rgba(255,255,255,0.06) 1px, transparent 0);
+      background-size: 3px 3px;
+      opacity: 0.25;
+      animation: grainShift 0.2s steps(2) infinite;
+    }
+    #fx-scanlines {
+      position: absolute; inset: 0; pointer-events: none; z-index: 6;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0px, rgba(0,0,0,0.18) 1px, transparent 1px, transparent 3px);
+      opacity: 0.35;
+    }
+    #fx-vignette {
+      position: absolute; inset: 0; pointer-events: none; z-index: 7;
+      background: radial-gradient(circle at center, transparent 48%, rgba(0,0,0,0.85) 100%);
+    }
+    @keyframes grainShift {
+      0% { transform: translate(0,0); }
+      50% { transform: translate(-1px, 1px); }
+      100% { transform: translate(1px, -1px); }
+    }
+
+    /* HUD */
+    #hud {
+      position: absolute; inset: 0; z-index: 15; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 14px 18px;
+    }
+    .hud-top {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+    }
+    .brand-box {
+      background: rgba(10, 12, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 8px 12px; border-radius: 10px;
+      pointer-events: auto;
+    }
+    .brand-title { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #fff; text-transform: uppercase; }
+    .brand-sub { font-size: 10px; color: #ef4444; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 2px; }
+
+    .sanity-wrap { margin-top: 6px; width: 170px; }
+    .sanity-label { display: flex; justify-content: space-between; font-size: 10px; color: #cbd5e1; margin-bottom: 3px; }
+    .sanity-bar { width: 100%; height: 6px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+    #sanity-fill { width: 80%; height: 100%; background: linear-gradient(90deg, #ef4444, #38bdf8); transition: width 0.35s ease; }
+
+    .hud-actions { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-pill {
+      background: rgba(12, 14, 22, 0.8);
+      border: 1px solid rgba(255,255,255,0.18);
+      color: #f8fafc; font-size: 11px; font-weight: 700;
+      padding: 7px 12px; border-radius: 99px; cursor: pointer;
+      backdrop-filter: blur(6px); transition: 0.2s;
+    }
+    .btn-pill:hover, .btn-pill.active { background: #dc2626; border-color: #f87171; }
+
+    /* Virtual Joystick & Mobile Controls */
+    .controls-bottom {
+      display: flex; justify-content: space-between; align-items: flex-end;
+      width: 100%; padding-bottom: 4px;
+    }
+    #joystick-zone {
+      position: relative; width: 120px; height: 120px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.06);
+      border: 1.5px solid rgba(255,255,255,0.22);
+      backdrop-filter: blur(4px);
+      pointer-events: auto; touch-action: none;
+    }
+    #joystick-knob {
+      position: absolute; left: 50%; top: 50%;
+      width: 48px; height: 48px;
+      margin-left: -24px; margin-top: -24px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #f87171, #b91c1c);
+      box-shadow: 0 4px 18px rgba(220,38,38,0.55);
+      border: 2px solid rgba(255,255,255,0.45);
+      pointer-events: none;
+    }
+
+    .action-cluster {
+      display: flex; gap: 10px; align-items: center; pointer-events: auto;
+    }
+    .action-btn {
+      width: 62px; height: 62px; border-radius: 50%;
+      background: rgba(15, 18, 28, 0.78);
+      border: 1.5px solid rgba(255,255,255,0.25);
+      color: #fff; font-size: 11px; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      cursor: pointer; backdrop-filter: blur(6px);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.45);
+      transition: transform 0.1s, background 0.2s, border-color 0.2s;
+    }
+    .action-btn:active { transform: scale(0.92); }
+    .action-btn.highlight {
+      background: rgba(220, 38, 38, 0.9);
+      border-color: #fca5a5;
+      box-shadow: 0 0 22px rgba(239,68,68,0.7);
+    }
+    .action-btn.disabled { opacity: 0.4; }
+
+    #speedometer {
+      position: absolute; bottom: 86px; right: 20px;
+      font-size: 14px; font-weight: 900; color: #38bdf8;
+      text-shadow: 0 2px 10px rgba(0,0,0,0.8);
+      display: none;
+    }
+
+    /* Narrative Dialogue Box */
+    #story-panel {
+      position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%);
+      width: min(640px, 70%);
+      background: rgba(8, 10, 16, 0.9);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-left: 4px solid #ef4444;
+      border-radius: 12px; padding: 14px 16px;
+      z-index: 25; pointer-events: auto;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 20px 50px rgba(0,0,0,0.75);
+      display: none;
+    }
+    #story-speaker { font-size: 11px; font-weight: 800; color: #ef4444; text-transform: uppercase; letter-spacing: 1px; }
+    #story-text { font-size: 13.5px; line-height: 1.48; margin: 6px 0 12px; color: #e2e8f0; }
+    #story-choices { display: flex; flex-direction: column; gap: 7px; }
+    .choice-btn {
+      background: rgba(255,255,255,0.06);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 8px; padding: 9px 12px;
+      text-align: inherit; color: #f8fafc; cursor: pointer;
+      transition: 0.2s;
+    }
+    .choice-btn:hover { background: rgba(220,38,38,0.22); border-color: #ef4444; }
+    .choice-label { font-size: 12.5px; font-weight: 700; display: block; }
+    .choice-sub { font-size: 10.5px; color: #94a3b8; display: block; margin-top: 2px; }
+
+    /* Settings Modal */
+    #settings-modal {
+      position: absolute; inset: 0; background: rgba(0,0,0,0.75);
+      z-index: 40; display: none; align-items: center; justify-content: center;
+      backdrop-filter: blur(6px);
+    }
+    .modal-card {
+      width: min(460px, 92%); max-height: 90%; overflow-y: auto;
+      background: #0d1017; border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 14px; padding: 18px; color: #e2e8f0;
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+    .modal-header h2 { font-size: 15px; letter-spacing: 0.8px; text-transform: uppercase; }
+    .setting-row { display: flex; justify-content: space-between; align-items: center; margin: 10px 0; font-size: 12px; gap: 10px; }
+    .setting-row select, .setting-row input[type="range"] {
+      background: #171c28; color: #fff; border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 6px; padding: 4px 8px; font-size: 12px;
+    }
+    .file-label {
+      display: inline-block; background: #1e293b; border: 1px solid rgba(255,255,255,0.2);
+      padding: 5px 10px; border-radius: 6px; font-size: 11px; cursor: pointer;
+    }
+    .rtl { direction: rtl; text-align: right; }
+  </style>
+</head>
+<body>
+  <div id="game-frame">
+    <canvas id="render-canvas"></canvas>
+    <div id="fx-grain"></div>
+    <div id="fx-scanlines"></div>
+    <div id="fx-vignette"></div>
+
+    <!-- HUD -->
+    <div id="hud">
+      <div class="hud-top">
+        <div class="brand-box">
+          <div class="brand-title">A Psycho's Life: Final Take</div>
+          <div class="brand-sub" id="ui-studio">Kovra Games • Mike Jackson Watkins</div>
+          <div class="sanity-wrap">
+            <div class="sanity-label">
+              <span id="ui-sanity-title">SANITY</span>
+              <span id="ui-sanity-val">80%</span>
+            </div>
+            <div class="sanity-bar"><div id="sanity-fill"></div></div>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button class="btn-pill active" id="btn-mode-roam">FREE ROAM</button>
+          <button class="btn-pill" id="btn-mode-story">STORY</button>
+          <button class="btn-pill" id="btn-settings">SETTINGS</button>
+        </div>
+      </div>
+
+      <div id="speedometer">0 KM/H</div>
+
+      <div class="controls-bottom">
+        <div id="joystick-zone"><div id="joystick-knob"></div></div>
+        <div class="action-cluster">
+          <button class="action-btn disabled" id="btn-car">CAR<br>(F)</button>
+          <button class="action-btn" id="btn-sprint">RUN<br>(SHIFT)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Narrative Box -->
+    <div id="story-panel">
+      <div id="story-speaker">MIKE JACKSON WATKINS</div>
+      <div id="story-text"></div>
+      <div id="story-choices"></div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="ui-set-title">Settings</h2>
+          <button class="btn-pill" id="btn-close-settings">X</button>
+        </div>
+
+        <div class="setting-row">
+          <span id="ui-lbl-lang">Language</span>
+          <select id="opt-lang">
+            <option value="en">English (EN)</option>
+            <option value="tr">Türkçe (TR)</option>
+            <option value="de">Deutsch (DE)</option>
+            <option value="es">Español (ES)</option>
+            <option value="it">Italiano (IT)</option>
+            <option value="fr">Français (FR)</option>
+            <option value="ar">العربية (AR - RTL)</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span id="ui-lbl-quality">Graphics Quality</span>
+          <select id="opt-quality">
+            <option value="ultra">Ultra (1080p)</option>
+            <option value="high" selected>High</option>
+            <option value="low">Low</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span id="ui-lbl-grain">Film Grain</span>
+          <input type="checkbox" id="opt-grain" checked />
+        </div>
+        <div class="setting-row">
+          <span id="ui-lbl-scan">Scanlines</span>
+          <input type="checkbox" id="opt-scan" checked />
+        </div>
+        <div class="setting-row">
+          <span id="ui-lbl-vol">Master Volume</span>
+          <input type="range" id="opt-vol" min="0" max="1" step="0.05" value="0.6" />
+        </div>
+        <div class="setting-row">
+          <span id="ui-lbl-mute">Mute Audio</span>
+          <input type="checkbox" id="opt-mute" />
+        </div>
+        <div class="setting-row">
+          <span id="ui-lbl-music">Custom Music (Local)</span>
+          <label class="file-label">
+            <span id="ui-lbl-upload">Load Audio</span>
+            <input type="file" id="opt-music-file" accept="audio/*" style="display:none" />
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. MASTER LOCALIZATION & BRANCHING NARRATIVE DATA (7 LANGUAGES + AR RTL)
+    // =========================================================================
+    const GAME_DATA = {
+      ui: {
+        en: { roam: "FREE ROAM", story: "STORY", settings: "SETTINGS", sanity: "SANITY", carEnter: "CAR\n(F)", carExit: "EXIT\n(F)", run: "RUN\n(SHIFT)", setTitle: "Settings", lang: "Language", quality: "Graphics Quality", grain: "Film Grain", scan: "Scanlines", vol: "Master Volume", mute: "Mute Audio", music: "Custom Music", upload: "Load Audio" },
+        tr: { roam: "SERBEST MOD", story: "HİKAYE", settings: "AYARLAR", sanity: "AKIL SAĞLIĞI", carEnter: "BİN\n(F)", carExit: "İN\n(F)", run: "KOŞ\n(SHIFT)", setTitle: "Ayarlar", lang: "Dil", quality: "Grafik Kalitesi", grain: "Film Greni", scan: "Scanline Efekti", vol: "Ana Ses", mute: "Sesi Kapat", music: "Özel Müzik", upload: "Dosya Seç" },
+        de: { roam: "FREIES SPIEL", story: "STORY", settings: "OPTIONEN", sanity: "VERSTAND", carEnter: "AUTO\n(F)", carExit: "RAUS\n(F)", run: "LAUF\n(SHIFT)", setTitle: "Einstellungen", lang: "Sprache", quality: "Grafikqualität", grain: "Filmkorn", scan: "Scanlines", vol: "Lautstärke", mute: "Stumm", music: "Eigene Musik", upload: "Audio laden" },
+        es: { roam: "LIBRE", story: "HISTORIA", settings: "AJUSTES", sanity: "CORDURA", carEnter: "COCHE\n(F)", carExit: "SALIR\n(F)", run: "CORRER\n(SHIFT)", setTitle: "Ajustes", lang: "Idioma", quality: "Calidad Gráfica", grain: "Grano", scan: "Líneas Scan", vol: "Volumen", mute: "Silenciar", music: "Música Local", upload: "Cargar Audio" },
+        it: { roam: "LIBERO", story: "STORIA", settings: "OPZIONI", sanity: "LUCIDITÀ", carEnter: "AUTO\n(F)", carExit: "ESCI\n(F)", run: "CORRI\n(SHIFT)", setTitle: "Impostazioni", lang: "Lingua", quality: "Qualità Grafica", grain: "Grana Film", scan: "Scanline", vol: "Volume", mute: "Muto", music: "Musica Locale", upload: "Carica Audio" },
+        fr: { roam: "LIBRE", story: "HISTOIRE", settings: "OPTIONS", sanity: "LUCIDITÉ", carEnter: "AUTO\n(F)", carExit: "SORTIR\n(F)", run: "COURIR\n(SHIFT)", setTitle: "Paramètres", lang: "Langue", quality: "Qualité Graphique", grain: "Grain Film", scan: "Scanlines", vol: "Volume", mute: "Muet", music: "Musique Locale", upload: "Charger Audio" },
+        ar: { roam: "تجوال حر", story: "القصة", settings: "الإعدادات", sanity: "الاتزان النفسي", carEnter: "اركب\n(F)", carExit: "انزل\n(F)", run: "ركض\n(SHIFT)", setTitle: "الإعدادات", lang: "اللغة", quality: "جودة الرسوم", grain: "تأثير الفيلم", scan: "خطوط المسح", vol: "مستوى الصوت", mute: "كتم الصوت", music: "موسيقى محلية", upload: "تحميل صوت" }
+      },
+      story: {
+        start: {
+          text: {
+            en: "Rain hits the neon asphalt. After twelve years playing killers on set, the street feels like another soundstage. Your phone buzzes: the director wants a midnight reshoot.",
+            tr: "Yağmur neon asfalta vuruyor. On iki yıl sette katil oynadıktan sonra sokak bile bir film platosu gibi geliyor. Telefonun titriyor: yönetmen gece yarısı ek çekim istiyor.",
+            de: "Regen trifft auf den Neon-Asphalt. Nach zwölf Jahren als Filmkiller wirkt die Straße wie ein Set. Dein Handy vibriert: der Regisseur will einen Nachdreh.",
+            es: "La lluvia golpea el asfalto de neón. Tras doce años interpretando asesinos, la calle parece un plató. Tu teléfono vibra: el director pide otra toma.",
+            it: "La pioggia colpisce l'asfalto al neon. Dopo dodici anni nei panni di killer, la strada sembra un set. Il telefono vibra: il regista vuole un ciak notturno.",
+            fr: "La pluie frappe l'asphalte néon. Après douze ans à jouer des tueurs, la rue ressemble à un plateau. Ton téléphone vibre : le réalisateur veut une reprise.",
+            ar: "المطر يضرب الإسفلت المضاء بالنيون. بعد اثني عشر عاماً من تمثيل أدوار القتلة، يبدو الشارع كأنه موقع تصوير. يهتز هاتفك: المخرج يطلب إعادة تصوير."
+          },
+          choices: [
+            {
+              sanity: +10, next: "call_agent",
+              label: { en: "Call your agent", tr: "Menajerini ara", de: "Agenten anrufen", es: "Llamar a tu agente", it: "Chiama il tuo agente", fr: "Appeler ton agent", ar: "اتصل بوكيلك" },
+              sub: { en: "Stay grounded and set boundaries", tr: "Gerçeklikte kal ve sınır koy", de: "Auf dem Boden bleiben", es: "Mantén los pies en la tierra", it: "Resta lucido e metti dei limiti", fr: "Rester lucide", ar: "حافظ على هدوئك" }
+            },
+            {
+              sanity: -15, next: "drive_alone",
+              label: { en: "Take the black coupe", tr: "Siyah arabaya bin", de: "Das schwarze Coupé nehmen", es: "Tomar el cupé negro", it: "Prendi la coupé nera", fr: "Prendre le coupé noir", ar: "اركب السيارة السوداء" },
+              sub: { en: "Follow the dark impulse through the city", tr: "Şehirdeki karanlık dürtüyü takip et", de: "Dem dunklen Impuls folgen", es: "Sigue el impulso oscuro", it: "Segui l'impulso oscuro", fr: "Suivre l'impulsion sombre", ar: "اتبع الدافع المظلم" }
+            }
+          ]
+        },
+        call_agent: {
+          text: {
+            en: "Your agent hears the tremor in your voice. 'Mike, you don't owe them another monster tonight. Go home and breathe.'",
+            tr: "Menajerin sesindeki titremeyi fark ediyor. 'Mike, bu gece onlara başka bir canavar borçlu değilsin. Eve dön ve nefes al.'",
+            de: "Dein Agent hört das Zittern in deiner Stimme. 'Mike, geh nach Hause und atme durch.'",
+            es: "Tu agente nota tu voz temblorosa. 'Mike, vete a casa y respira.'",
+            it: "Il tuo agente sente la tensione. 'Mike, torna a casa e respira.'",
+            fr: "Ton agent entend ta voix trembler. 'Mike, rentre chez toi et respire.'",
+            ar: "يسمع وكيلك الارتجاف في صوتك. 'مايك، عد إلى المنزل وتنفس.'"
+          },
+          choices: [
+            {
+              sanity: +15, next: "end_grounded",
+              label: { en: "Go off-duty & roam the city", tr: "İşi bırak ve şehirde özgürce gez", de: "Abschalten & frei fahren", es: "Desconectar y explorar", it: "Stacca e gira libero", fr: "Déconnecter", ar: "استرح وتجول بحرية" },
+              sub: { en: "Keep your identity separate from the role", tr: "Kimliğini rolden ayrı tut", de: "Trenne dich von der Rolle", es: "Separa tu identidad del papel", it: "Separa te stesso dal ruolo", fr: "Sépare ton identité du rôle", ar: "افصل هويتك عن الدور" }
+            },
+            {
+              sanity: -10, next: "start",
+              label: { en: "Hang up & stay in character", tr: "Telefonu kapat ve rolde kal", de: "Auflegen & in der Rolle bleiben", es: "Colgar y seguir en el papel", it: "Riattacca e resta nel ruolo", fr: "Raccrocher", ar: "أغلق الهاتف" },
+              sub: { en: "The city is watching", tr: "Şehir seni izliyor", de: "Die Stadt sieht zu", es: "La ciudad observa", it: "La città guarda", fr: "La ville observe", ar: "المدينة تراقب" }
+            }
+          ]
+        },
+        drive_alone: {
+          text: {
+            en: "The engine roars beneath you. Neon reflections streak across the hood like wet blood. You see the deserted alleyway ahead.",
+            tr: "Motor altında kükriyor. Neon yansımaları kaputun üzerinden akıyor. İleride ıssız bir ara sokak var.",
+            de: "Der Motor brüllt unter dir. Neonlichter flimmern über die Haube.",
+            es: "El motor ruge bajo ti. Los reflejos de neón brillan sobre el capó.",
+            it: "Il motore ruggisce. I riflessi al neon scorrono sul cofano.",
+            fr: "Le moteur rugit sous toi. Les néons glissent sur le capot.",
+            ar: "المحرك يزأر تحتك. انعكاسات النيون تنزلق على الغطاء."
+          },
+          choices: [
+            {
+              sanity: -20, next: "start",
+              label: { en: "Push deeper into the night", tr: "Gecenin derinliğine sür", de: "Tiefer in die Nacht", es: "Adentrarse en la noche", it: "Spingiti nella notte", fr: "Aller plus loin", ar: "تعمق في الليل" },
+              sub: { en: "Blur the final boundary", tr: "Son sınırı da sil", de: "Die letzte Grenze verwischen", es: "Borra el último límite", it: "Cancella l'ultimo confine", fr: "Effacer la limite", ar: "امحُ الحد الأخير" }
+            },
+            {
+              sanity: +12, next: "end_grounded",
+              label: { en: "Pull over & kill the engine", tr: "Kenara çek ve motoru durdur", de: "Anhalten & Motor aus", es: "Detenerse y apagar motor", it: "Accosta e spegni", fr: "S'arrêter", ar: "توقف وأطفئ المحرك" },
+              sub: { en: "Return to Free Roam", tr: "Serbest Moda dön", de: "Zurück zum freien Spiel", es: "Volver al modo libre", it: "Torna libero", fr: "Retour au mode libre", ar: "العودة للتجوال" }
+            }
+          ]
+        },
+        end_grounded: {
+          text: {
+            en: "You step back into your own skin. Mike Jackson Watkins—not the script. Free Roam is unlocked.",
+            tr: "Kendi kimliğine geri döndün. Senaryo değil, Mike Jackson Watkins. Serbest Mod açık.",
+            de: "Du findest zu dir zurück. Freies Spiel ist aktiv.",
+            es: "Vuelves a ser tú mismo. Modo libre activo.",
+            it: "Torni a essere te stesso. Modalità libera attiva.",
+            fr: "Tu redeviens toi-même. Mode libre actif.",
+            ar: "عدت إلى نفسك. التجوال الحر نشط."
+          },
+          choices: [
+            {
+              sanity: 0, next: "CLOSE",
+              label: { en: "Continue Free Roam", tr: "Serbest Moda Devam Et", de: "Weiter im freien Spiel", es: "Seguir en modo libre", it: "Continua libero", fr: "Continuer", ar: "متابعة التجوال" },
+              sub: { en: "Explore the city & drive cars", tr: "Şehri keşfet ve araba sür", de: "Stadt erkunden & fahren", es: "Explora y conduce", it: "Esplora e guida", fr: "Explorer et conduire", ar: "استكشف وقد السيارات" }
+            }
+          ]
+        }
+      }
+    };
+
+    // =========================================================================
+    // 2. THREE.JS 3D ENGINE & LIGHTING (NO CHEAP VISUALS)
+    // =========================================================================
+    const canvas = document.getElementById("render-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x06080f);
+    scene.fog = new THREE.FogExp2(0x070a14, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 240);
+
+    // Resize to 16:9 container
+    function resize() {
+      const rect = document.getElementById("game-frame").getBoundingClientRect();
+      renderer.setSize(rect.width, rect.height, false);
+      camera.aspect = rect.width / rect.height;
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0x38bdf8, 0x111827, 0.45);
+    scene.add(hemiLight);
+
+    const moonLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
+    moonLight.position.set(25, 45, 20);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.set(2048, 2048);
+    moonLight.shadow.camera.near = 5;
+    moonLight.shadow.camera.far = 120;
+    const d = 40;
+    moonLight.shadow.camera.left = -d; moonLight.shadow.camera.right = d;
+    moonLight.shadow.camera.top = d; moonLight.shadow.camera.bottom = -d;
+    scene.add(moonLight);
+
+    const rimCrimson = new THREE.PointLight(0xef4444, 2.2, 35);
+    rimCrimson.position.set(-10, 8, -10);
+    scene.add(rimCrimson);
+
+    // Ground (Wet Asphalt)
+    const roadMat = new THREE.MeshStandardMaterial({
+      color: 0x0d1017, roughness: 0.22, metalness: 0.55
+    });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), roadMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Road Lines
+    const stripeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
+    for (let i = -90; i <= 90; i += 8) {
+      const s = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 3.2), stripeMat);
+      s.rotation.x = -Math.PI / 2;
+      s.position.set(0, 0.02, i);
+      scene.add(s);
+    }
+
+    // City Buildings with Neon Accents
+    const bldColors = [0x0f172a, 0x111827, 0x171a26, 0x0b0f19];
+    const neonColors = [0xef4444, 0x38bdf8, 0xf43f5e, 0xa855f7];
+    for (let side of [-1, 1]) {
+      for (let z = -80; z <= 80; z += 18) {
+        const h = 14 + Math.random() * 28;
+        const w = 10 + Math.random() * 6;
+        const bMat = new THREE.MeshStandardMaterial({
+          color: bldColors[Math.floor(Math.random() * bldColors.length)],
+          roughness: 0.45, metalness: 0.35
+        });
+        const bld = new THREE.Mesh(new THREE.BoxGeometry(w, h, 12), bMat);
+        bld.position.set(side * (16 + w / 2), h / 2, z);
+        bld.castShadow = true; bld.receiveShadow = true;
+        scene.add(bld);
+
+        // Neon Sign Strip
+        const nCol = neonColors[Math.floor(Math.random() * neonColors.length)];
+        const neon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.25, 0.55, 6),
+          new THREE.MeshBasicMaterial({ color: nCol })
+        );
+        neon.position.set(side * 15.8, 5.2 + Math.random() * 5, z);
+        scene.add(neon);
+
+        // Street Lamp
+        const pole = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.14, 6.2),
+          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8 })
+        );
+        pole.position.set(side * 8.5, 3.1, z);
+        scene.add(pole);
+        const lamp = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22),
+          new THREE.MeshBasicMaterial({ color: side === -1 ? 0x38bdf8 : 0xfca5a5 })
+        );
+        lamp.position.set(side * 8.1, 6.2, z);
+        scene.add(lamp);
+      }
+    }
+
+    // Rain Particles
+    const rainCount = 900;
+    const rainPos = new Float32Array(rainCount * 3);
+    for (let i = 0; i < rainCount; i++) {
+      rainPos[i * 3] = (Math.random() - 0.5) * 80;
+      rainPos[i * 3 + 1] = Math.random() * 35;
+      rainPos[i * 3 + 2] = (Math.random() - 0.5) * 80;
+    }
+    const rainGeo = new THREE.BufferGeometry();
+    rainGeo.setAttribute("position", new THREE.BufferAttribute(rainPos, 3));
+    const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({ color: 0x94a3b8, size: 0.12, transparent: true, opacity: 0.55 }));
+    scene.add(rain);
+
+    // =========================================================================
+    // 3. MIKE JACKSON WATKINS (BLACK MALE, BUZZ CUT, RELAXED HOODIE)
+    // =========================================================================
+    const player = new THREE.Group();
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0x4a2f22, roughness: 0.55 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+    const hoodieMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 });
+
+    // Torso (Oversized Hoodie)
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.82, 0.42), hoodieMat);
+    torso.position.y = 1.15; torso.castShadow = true;
+    player.add(torso);
+
+    // Head & Buzz Cut
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.4, 0.36), skinMat);
+    head.position.y = 1.78; head.castShadow = true;
+    player.add(head);
+    const buzz = new THREE.Mesh(new THREE.BoxGeometry(0.37, 0.14, 0.37), hairMat);
+    buzz.position.y = 1.93;
+    player.add(buzz);
+
+    // Legs & Arms
+    const legGeo = new THREE.BoxGeometry(0.24, 0.72, 0.28);
+    const legL = new THREE.Mesh(legGeo, pantsMat); legL.position.set(-0.17, 0.42, 0); legL.castShadow = true;
+    const legR = new THREE.Mesh(legGeo, pantsMat); legR.position.set(0.17, 0.42, 0); legR.castShadow = true;
+    const shoeGeo = new THREE.BoxGeometry(0.25, 0.12, 0.36);
+    const sL = new THREE.Mesh(shoeGeo, shoeMat); sL.position.set(0, -0.36, 0.05); legL.add(sL);
+    const sR = new THREE.Mesh(shoeGeo, shoeMat); sR.position.set(0, -0.36, 0.05); legR.add(sR);
+    player.add(legL, legR);
+
+    const armGeo = new THREE.BoxGeometry(0.2, 0.68, 0.22);
+    const armL = new THREE.Mesh(armGeo, hoodieMat); armL.position.set(-0.46, 1.15, 0); armL.castShadow = true;
+    const armR = new THREE.Mesh(armGeo, hoodieMat); armR.position.set(0.46, 1.15, 0); armR.castShadow = true;
+    player.add(armL, armR);
+
+    player.position.set(0, 0, 8);
+    scene.add(player);
+
+    // =========================================================================
+    // 4. DRIVABLE 3D VEHICLES
+    // =========================================================================
+    const cars = [];
+    function createCar(x, z, colorHex) {
+      const car = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.25, metalness: 0.75 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.1, metalness: 0.9 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.65, 4.4), bodyMat);
+      chassis.position.y = 0.62; chassis.castShadow = true;
+      car.add(chassis);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.55, 2.2), glassMat);
+      cabin.position.set(0, 1.15, -0.2); cabin.castShadow = true;
+      car.add(cabin);
+
+      const hlMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.1), hlMat); hlL.position.set(-0.7, 0.7, 2.2);
+      const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.1), hlMat); hlR.position.set(0.7, 0.7, 2.2);
+      car.add(hlL, hlR);
+
+      const tlMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.1), tlMat); tlL.position.set(-0.68, 0.72, -2.2);
+      const tlR = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.1), tlMat); tlR.position.set(0.68, 0.72, -2.2);
+      car.add(tlL, tlR);
+
+      const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12);
+      wGeo.rotateZ(Math.PI / 2);
+      [[-1.05, 0.36, 1.3], [1.05, 0.36, 1.3], [-1.05, 0.36, -1.3], [1.05, 0.36, -1.3]].forEach(p => {
+        const w = new THREE.Mesh(wGeo, wheelMat);
+        w.position.set(...p); car.add(w);
+      });
+
+      car.position.set(x, 0, z);
+      car.userData = { speed: 0 };
+      scene.add(car);
+      cars.push(car);
+      return car;
+    }
+
+    createCar(4.2, 4, 0x111827);
+    createCar(-4.2, -14, 0x7f1d1d);
+    createCar(4.2, -36, 0x0f172a);
+
+    // =========================================================================
+    // 5. AUDIO ENGINE (PROCEDURAL DRONE / ENGINE + LOCAL MUSIC SLOT)
+    // =========================================================================
+    let audioCtx = null, engineOsc = null, engineGain = null;
+    const customAudio = new Audio();
+    customAudio.loop = true;
+
+    function initAudio() {
+      if (audioCtx) return;
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      engineOsc = audioCtx.createOscillator();
+      engineGain = audioCtx.createGain();
+      engineOsc.type = "sawtooth";
+      engineOsc.frequency.value = 52;
+      engineGain.gain.value = 0;
+      engineOsc.connect(engineGain);
+      engineGain.connect(audioCtx.destination);
+      engineOsc.start();
+    }
+
+    document.getElementById("opt-music-file").addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      customAudio.src = URL.createObjectURL(file);
+      customAudio.volume = parseFloat(document.getElementById("opt-vol").value);
+      if (!document.getElementById("opt-mute").checked) customAudio.play().catch(() => {});
+    });
+
+    // =========================================================================
+    // 6. INPUT: VIRTUAL JOYSTICK + KEYBOARD + CAR ENTER/EXIT
+    // =========================================================================
+    const keys = {};
+    let joyX = 0, joyY = 0, sprinting = false;
+    let activeCar = null, nearestCar = null;
+    let sanity = 80, currentLang = "en", currentNode = "start";
+
+    window.addEventListener("keydown", (e) => {
+      keys[e.code] = true;
+      if (e.code === "KeyF") toggleCar();
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") sprinting = true;
+    });
+    window.addEventListener("keyup", (e) => {
+      keys[e.code] = false;
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") sprinting = false;
+    });
+
+    // Joystick
+    const joyZone = document.getElementById("joystick-zone");
+    const joyKnob = document.getElementById("joystick-knob");
+    let dragging = false;
+
+    function handleJoy(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.4;
+      let dx = clientX - cx, dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      joyX = dx / maxR; joyY = dy / maxR;
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
+    joyZone.addEventListener("pointerdown", (e) => { initAudio(); dragging = true; handleJoy(e.clientX, e.clientY); });
+    window.addEventListener("pointermove", (e) => { if (dragging) handleJoy(e.clientX, e.clientY); });
+    window.addEventListener("pointerup", () => {
+      dragging = false; joyX = 0; joyY = 0;
+      joyKnob.style.transform = `translate(0px, 0px)`;
+    });
+
+    const btnSprint = document.getElementById("btn-sprint");
+    btnSprint.addEventListener("pointerdown", () => { sprinting = true; btnSprint.classList.add("highlight"); });
+    btnSprint.addEventListener("pointerup", () => { sprinting = false; btnSprint.classList.remove("highlight"); });
+    btnSprint.addEventListener("pointerleave", () => { sprinting = false; btnSprint.classList.remove("highlight"); });
+
+    const btnCar = document.getElementById("btn-car");
+    btnCar.addEventListener("click", () => { initAudio(); toggleCar(); });
+
+    function toggleCar() {
+      if (activeCar) {
+        player.position.copy(activeCar.position).add(new THREE.Vector3(-2.1, 0, 0));
+        player.visible = true;
+        activeCar = null;
+        document.getElementById("speedometer").style.display = "none";
+      } else if (nearestCar) {
+        activeCar = nearestCar;
+        player.visible = false;
+        document.getElementById("speedometer").style.display = "block";
+      }
+      updateUI();
+    }
+
+    // =========================================================================
+    // 7. UI, STORY, SETTINGS & LOCALIZATION
+    // =========================================================================
+    function updateUI() {
+      const t = GAME_DATA.ui[currentLang];
+      const frame = document.getElementById("game-frame");
+      frame.classList.toggle("rtl", currentLang === "ar");
+
+      document.getElementById("btn-mode-roam").textContent = t.roam;
+      document.getElementById("btn-mode-story").textContent = t.story;
+      document.getElementById("btn-settings").textContent = t.settings;
+      document.getElementById("ui-sanity-title").textContent = t.sanity;
+      document.getElementById("ui-sanity-val").textContent = sanity + "%";
+      document.getElementById("sanity-fill").style.width = sanity + "%";
+      btnCar.innerText = activeCar ? t.carExit : t.carEnter;
+      btnSprint.innerText = t.run;
+
+      document.getElementById("ui-set-title").textContent = t.setTitle;
+      document.getElementById("ui-lbl-lang").textContent = t.lang;
+      document.getElementById("ui-lbl-quality").textContent = t.quality;
+      document.getElementById("ui-lbl-grain").textContent = t.grain;
+      document.getElementById("ui-lbl-scan").textContent = t.scan;
+      document.getElementById("ui-lbl-vol").textContent = t.vol;
+      document.getElementById("ui-lbl-mute").textContent = t.mute;
+      document.getElementById("ui-lbl-music").textContent = t.music;
+      document.getElementById("ui-lbl-upload").textContent = t.upload;
+    }
+
+    function renderStory(nodeKey) {
+      if (nodeKey === "CLOSE") {
+        document.getElementById("story-panel").style.display = "none";
+        document.getElementById("btn-mode-roam").classList.add("active");
+        document.getElementById("btn-mode-story").classList.remove("active");
+        return;
+      }
+      currentNode = nodeKey;
+      const node = GAME_DATA.story[nodeKey];
+      document.getElementById("story-text").textContent = node.text[currentLang];
+      const box = document.getElementById("story-choices");
+      box.innerHTML = "";
+      node.choices.forEach(c => {
+        const b = document.createElement("button");
+        b.className = "choice-btn";
+        b.innerHTML = `<span class="choice-label">${c.label[currentLang]}</span><span class="choice-sub">${c.sub[currentLang]}</span>`;
+        b.onclick = () => {
+          sanity = Math.max(0, Math.min(100, sanity + c.sanity));
+          updateUI();
+          renderStory(c.next);
+        };
+        box.appendChild(b);
+      });
+    }
+
+    document.getElementById("btn-mode-story").onclick = () => {
+      document.getElementById("story-panel").style.display = "block";
+      document.getElementById("btn-mode-story").classList.add("active");
+      document.getElementById("btn-mode-roam").classList.remove("active");
+      renderStory(currentNode);
+    };
+    document.getElementById("btn-mode-roam").onclick = () => renderStory("CLOSE");
+
+    document.getElementById("btn-settings").onclick = () => { document.getElementById("settings-modal").style.display = "flex"; };
+    document.getElementById("btn-close-settings").onclick = () => { document.getElementById("settings-modal").style.display = "none"; };
+
+    document.getElementById("opt-lang").onchange = (e) => { currentLang = e.target.value; updateUI(); if (document.getElementById("story-panel").style.display === "block") renderStory(currentNode); };
+    document.getElementById("opt-grain").onchange = (e) => { document.getElementById("fx-grain").style.display = e.target.checked ? "block" : "none"; };
+    document.getElementById("opt-scan").onchange = (e) => { document.getElementById("fx-scanlines").style.display = e.target.checked ? "block" : "none"; };
+    document.getElementById("opt-quality").onchange = (e) => {
+      const q = e.target.value;
+      renderer.setPixelRatio(q === "ultra" ? Math.min(window.devicePixelRatio, 2) : q === "high" ? 1.25 : 0.8);
+    };
+    document.getElementById("opt-vol").oninput = (e) => { customAudio.volume = parseFloat(e.target.value); };
+    document.getElementById("opt-mute").onchange = (e) => {
+      customAudio.muted = e.target.checked;
+      if (engineGain && e.target.checked) engineGain.gain.value = 0;
+    };
+
+    updateUI();
+
+    // =========================================================================
+    // 8. MAIN GAME LOOP
+    // =========================================================================
+    let walkTime = 0;
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      let inputX = joyX;
+      let inputY = joyY;
+      if (keys["KeyW"] || keys["ArrowUp"]) inputY = -1;
+      if (keys["KeyS"] || keys["ArrowDown"]) inputY = 1;
+      if (keys["KeyA"] || keys["ArrowLeft"]) inputX = -1;
+      if (keys["KeyD"] || keys["ArrowRight"]) inputX = 1;
+
+      if (activeCar) {
+        // Vehicle Physics
+        const accel = -inputY * (sprinting ? 26 : 16);
+        activeCar.userData.speed += accel * dt;
+        activeCar.userData.speed *= 0.96;
+        activeCar.rotation.y -= inputX * 2.1 * dt * (activeCar.userData.speed >= 0 ? 1 : -1) * Math.min(1, Math.abs(activeCar.userData.speed) / 4);
+        activeCar.translateZ(activeCar.userData.speed * dt);
+        player.position.copy(activeCar.position);
+
+        document.getElementById("speedometer").textContent = Math.round(Math.abs(activeCar.userData.speed) * 6.5) + " KM/H";
+        if (engineOsc && engineGain && !document.getElementById("opt-mute").checked) {
+          const vol = parseFloat(document.getElementById("opt-vol").value);
+          engineGain.gain.value = vol * 0.06;
+          engineOsc.frequency.value = 50 + Math.abs(activeCar.userData.speed) * 6;
+        }
+
+        const camOff = new THREE.Vector3(0, 4.2, -9.5).applyMatrix4(activeCar.matrixWorld);
+        camera.position.lerp(camOff, 0.1);
+        camera.lookAt(activeCar.position.clone().add(new THREE.Vector3(0, 1.2, 0)));
+      } else {
+        if (engineGain) engineGain.gain.value = 0;
+
+        // Character Movement
+        const moveMag = Math.hypot(inputX, inputY);
+        const speed = sprinting ? 9.5 : 5.2;
+        if (moveMag > 0.1) {
+          const nx = inputX / Math.max(1, moveMag);
+          const nz = inputY / Math.max(1, moveMag);
+          player.position.x += nx * speed * dt;
+          player.position.z += nz * speed * dt;
+          player.rotation.y = Math.atan2(nx, nz);
+
+          walkTime += dt * (sprinting ? 14 : 9);
+          legL.rotation.x = Math.sin(walkTime) * 0.65;
+          legR.rotation.x = -Math.sin(walkTime) * 0.65;
+          armL.rotation.x = -Math.sin(walkTime) * 0.55;
+          armR.rotation.x = Math.sin(walkTime) * 0.55;
+        } else {
+          legL.rotation.x *= 0.85; legR.rotation.x *= 0.85;
+          armL.rotation.x *= 0.85; armR.rotation.x *= 0.85;
+        }
+
+        // Check nearest car
+        nearestCar = null;
+        let minDist = 4.6;
+        cars.forEach(c => {
+          const d = player.position.distanceTo(c.position);
+          if (d < minDist) { minDist = d; nearestCar = c; }
+        });
+        btnCar.classList.toggle("disabled", !nearestCar);
+        btnCar.classList.toggle("highlight", !!nearestCar);
+
+        const targetCam = player.position.clone().add(new THREE.Vector3(0, 4.4, 8.8));
+        camera.position.lerp(targetCam, 0.1);
+        camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 1.4, 0)));
+      }
+
+      // Rain animation
+      const rPos = rainGeo.attributes.position.array;
+      for (let i = 0; i < rainCount; i++) {
+        rPos[i * 3 + 1] -= 28 * dt;
+        if (rPos[i * 3 + 1] < 0) rPos[i * 3 + 1] = 35;
+      }
+      rainGeo.attributes.position.needsUpdate = true;
+      rain.position.set(player.position.x, 0, player.position.z);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
